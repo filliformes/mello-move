@@ -56,7 +56,7 @@ int mello_wav_load(const char *path, mello_wav_t *out) {
             uint8_t fmt[32];
             uint32_t take = sz > sizeof(fmt) ? sizeof(fmt) : sz;
             if (fread(fmt, 1, take, f) != take) break;
-            if (sz > take) fseek(f, (long)(sz - take), SEEK_CUR);
+            if (sz > take || (sz & 1)) fseek(f, (long)(sz - take) + (long)(sz & 1), SEEK_CUR);
             uint16_t format = rd_u16_le(fmt);
             channels = rd_u16_le(fmt + 2);
             sr       = (int)rd_u32_le(fmt + 4);
@@ -89,7 +89,7 @@ int mello_wav_load(const char *path, mello_wav_t *out) {
             }
             got_data = 1;
         } else {
-            fseek(f, (long)sz, SEEK_CUR);
+            fseek(f, (long)sz + (long)(sz & 1), SEEK_CUR);   /* RIFF pads odd chunks */
         }
     }
     fclose(f);
