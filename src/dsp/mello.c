@@ -1685,8 +1685,8 @@ static void fx_leslie(mello_t *m, float *l, float *r, int frames) {
      * for musical control), 60 ms going UP (cabinet spool-up feel).  User
      * specifically asked for faster ramp-down on top of the existing
      * fast spool-up. */
-    const float RAMP_UP   = 1.0f - expf(-SR_INV / 0.060f);
-    const float RAMP_DOWN = 1.0f - expf(-SR_INV / 0.030f);
+    const float RAMP_UP   = 1.0f - expf(-(float)frames * SR_INV / 0.060f);   /* once per block */
+    const float RAMP_DOWN = 1.0f - expf(-(float)frames * SR_INV / 0.030f);
     float diff_h = horn_target - m->lez.horn_rate;
     float diff_d = drum_target - m->lez.drum_rate;
     m->lez.horn_rate += (diff_h >= 0.0f ? RAMP_UP : RAMP_DOWN) * diff_h;
