@@ -1915,7 +1915,7 @@ static void fx_tremolo(mello_t *m, float *l, float *r, int frames) {
         float t = (amt - 0.80f) / 0.20f;             /* 0 → 1 over 80–100 %*/
         rate = 11.0f + t * t * 11.0f;                /* 11   → 22.0 Hz (quad) */
     }
-    float depth = 0.35f + amt * 0.55f;
+    float depth = (0.35f + amt * 0.55f) * (amt < 0.04f ? amt * 25.0f : 1.0f);   /* grows from 0, or it drops the level by 17 % when it starts */
     float morph = amt * 0.7f;                        /* cap so it's never pure square */
 
     for (int i = 0; i < frames; i++) {
