@@ -132,7 +132,25 @@ int mello_wav_load(const char *path, mello_wav_t *out) {
                 if (a < best_amp_e) { best_amp_e = a; le = i; }
             }
         }
+        /* The crossfade blends the run-up to loop_end into the run-up to loop_start. A zero
+         * crossing alone says nothing about phase over 70 ms (one bad key faded to -26 dB on
+         * every pass), so take the crossing whose run-up matches best. */
+        out->loop_r = 0.0f;
+        const int xf = 3240;                          /* default crossfade width */
+        double best = -2.0;
+        if (ls >= xf)
+            for (int i = lo_e; i < hi_e; i++) {
+                if (!(pcm[i] <= 0 && pcm[i + 1] > 0)) continue;
+                double ab = 0.0, aa = 1.0, bb = 1.0;
+                for (int k = 1; k <= xf; k += 4) {
+                    double x = pcm[i - k], y = pcm[ls - k];
+                    ab += x * y; aa += x * x; bb += y * y;
+                }
+                double c = ab / sqrt(aa * bb);
+                if (c > best) { best = c; le = i; out->loop_r = (float)(c < -0.5 ? -0.5 : c > 1.0 ? 1.0 : c); }
+            }
         if (le <= ls + sr) {
+            out->loop_r = 0.0f;
             ls = frames / 6;
             le = frames - frames / 6;
         }

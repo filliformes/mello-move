@@ -1133,11 +1133,14 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
                 if (xfade_frames > half_loop) xfade_frames = half_loop;
                 if (xfade_frames < 16)        xfade_frames = 16;
             }
+            /* The loop points are matched zero crossings: fade into the audio that leads up
+             * to loop_start and land on loop_start itself. (No room before it: old layout.) */
+            const int lead = (sustain_loop && w->loop_start >= xfade_frames) ? xfade_frames : 0;
             if (sustain_loop && xfade_frames > 0) {
                 double xf_zone = (double)w->loop_end - (double)xfade_frames;
                 if (v->read_pos >= xf_zone && v->read_pos < (double)w->loop_end) {
                     double into_xf = v->read_pos - xf_zone;
-                    int   sip  = w->loop_start + (int)into_xf;
+                    int   sip  = w->loop_start - lead + (int)into_xf;
                     float sfrac = (float)(into_xf - (double)(int)into_xf);
                     int   sip1 = sip + 1;
                     if (sip1 < w->frames) {
@@ -1154,6 +1157,8 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
                         float g_main = cosf(x * 0.5f * (float)M_PI);
                         float g_wrap = sinf(x * 0.5f * (float)M_PI);
                         s = g_main * s + g_wrap * ss;
+                        /* equal power is right for unrelated sides; matched sides would swell by 3 dB */
+                        if (lead) s /= sqrtf(1.0f + 2.0f * w->loop_r * g_main * g_wrap);
                     }
                 }
             }
@@ -1182,7 +1187,7 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
              * stays consistent with the crossfade window. */
             if (sustain_loop && v->read_pos >= (double)w->loop_end) {
                 v->read_pos -= (double)(w->loop_end - w->loop_start);
-                v->read_pos += (double)xfade_frames;
+                v->read_pos += (double)(xfade_frames - lead);
             }
 
             /* tape run-out: only when NOT looping. Gentle release at wall. */

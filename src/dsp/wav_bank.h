@@ -30,6 +30,7 @@ typedef struct {
     int      orig_sr;   /* sample rate in Hz (e.g. 44100) */
     int      loop_start;/* auto-detected sustain loop start (frame index) */
     int      loop_end;  /* auto-detected sustain loop end (exclusive) */
+    float    loop_r;    /* correlation of the two sides of the loop crossfade, -0.5..1 */
     float    pitch_cents;/* auto-detune correction (cents to add to playback) */
 } mello_wav_t;
 
