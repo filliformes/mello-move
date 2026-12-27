@@ -280,6 +280,7 @@ typedef struct {
     /* echo tap */
     float echo_buf[8192];
     int   echo_wp;
+    int   frozen;
     /* Vintage warmth — one-pole LP on the grain output, rolls off above
      * ~4 kHz to give the cloud an analog tape-style "warm" character that
      * masks the up-pitch grain harshness.  Per-channel state for stereo. */
@@ -2057,6 +2058,13 @@ static void fx_texture(mello_t *m, float *l, float *r, int frames) {
         wet = 0.85f - t * 0.30f;                /* 0.85 → 0.55           */
     }
 
+    if (freeze && !m->tex.frozen)                     /* the frozen ring is read across its write point: fade both sides */
+        for (int k = 0; k < 256; k++) {
+            float g = 0.5f - 0.5f * cosf((float)M_PI * (float)k / 256.0f);
+            m->tex.grain_buf[(m->tex.wp + k) & (TEX_GRAIN_BUF - 1)]     *= g;
+            m->tex.grain_buf[(m->tex.wp - 1 - k) & (TEX_GRAIN_BUF - 1)] *= g;
+        }
+    m->tex.frozen = freeze;
     float spawn_interval = 4800.0f - grain_amt * 3600.0f;   /* ~100 ms..25 ms */
 
     for (int i = 0; i < frames; i++) {
