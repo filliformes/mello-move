@@ -1465,7 +1465,7 @@ static inline float preamp_sample(int model, float x, float drive) {
             float k    = 1.0f + drive * 2.0f;
             float bias = 0.04f + drive * 0.06f;     /* subtle baseline asymmetry */
             float a    = fast_tanh((x + bias) * k);
-            y = (a - fast_tanh(bias)) * (0.90f / (1.0f + drive * 0.15f));
+            y = (a - fast_tanh(bias * k)) * (0.90f / (1.0f + drive * 0.15f));
             break;
         }
         case 3: { /* M400 Solid-State — softclip with TRUE ±1 asymptote */
