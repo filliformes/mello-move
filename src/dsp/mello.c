@@ -53,6 +53,7 @@ static const host_api_v1_t *g_host = NULL;
 #define SR_INV          (1.0f / 44100.0f)
 #define MAX_BLOCK       512
 #define NUM_VOICES      16          /* per bank */
+#define VOICE_SLOTS     (NUM_VOICES + 2)   /* + two stolen notes fading out */
 #define INSTRUMENTS_BASE_DEFAULT \
     "/data/UserData/schwung/modules/sound_generators/mello/instruments"
 
@@ -159,6 +160,8 @@ typedef struct {
     float        sustain;
     float        rel_rate;
     uint32_t     age;              /* for voice stealing */
+    float        kill;             /* fade of a stolen note, 1 -> 0 */
+    float        rel_top;          /* env at note-off (0 = not released) */
     float        ac, rc;           /* curves of this note */
 } voice_t;
 
@@ -167,7 +170,8 @@ typedef struct {
  * ============================================================================ */
 typedef struct {
     mello_bank_t bank;
-    voice_t      voices[NUM_VOICES];
+    voice_t      voices[VOICE_SLOTS];
+    int          tail_next;
     int          loaded_idx;       /* index into instruments list, -1 if unloaded */
     int          requested_idx;    /* latest async-load target ( -1 = idle ) */
     int          target_idx;       /* the bank asked for last, loaded or still on its way */
@@ -628,6 +632,7 @@ typedef struct {
     float sm_vibrato, sm_leslie, sm_dj_filter, sm_tremolo, sm_autowah, sm_texture,
           sm_delay, sm_reverb;
     float sm_bias, sm_mech, sm_chiff;
+    float r_vol, r_input, r_lez, r_tex;   /* gains at the end of the last block: they ramp across the next one */
 
     /* FX 2 smoothed companions */
     float sm_dist_drive, sm_dist_tone, sm_dist_blend;
@@ -745,7 +750,7 @@ static inline float curve_exp(float shape) {
 static void env_start(voice_t *v, const mello_t *m) {
     v->ac = m->p_env_ac; v->rc = m->p_env_rc;
     v->stage = ENV_ATTACK;
-    v->env = 0.0f;
+    v->env = 0.0f; v->rel_top = 0.0f;
     float a_s = m->p_env_a; if (a_s < 0.0005f) a_s = 0.0005f;
     v->atk_a = 1.0f / (a_s * SR);
     float d_s = m->p_env_d; if (d_s < 0.0005f) d_s = 0.0005f;
@@ -755,7 +760,7 @@ static void env_start(voice_t *v, const mello_t *m) {
     v->rel_rate = 1.0f / (r_s * SR);
 }
 static void env_release(voice_t *v, const mello_t *m) {
-    if (v->stage == ENV_IDLE) return;
+    if (v->stage == ENV_IDLE || v->stage == ENV_RELEASE) return;   /* called on every sample past the end of the tape */
     if (v->stage != ENV_RELEASE) {
         /* env means env^e(ac) before and env^e(rc) after: move it to the point of the
          * release curve that has the same level, or the note jumps (Pluck +10 dB). */
@@ -773,6 +778,7 @@ static void env_release(voice_t *v, const mello_t *m) {
     float env_now = v->env;
     if (env_now < 0.001f) env_now = 0.001f;
     v->rel_rate = env_now / (r_s * SR);
+    v->rel_top = v->env;
 }
 static inline float env_step(voice_t *v) {
     switch (v->stage) {
@@ -802,6 +808,8 @@ static inline float env_step(voice_t *v) {
  * Uses fast_pow (= fast_exp2 ∘ fast_log2) instead of libm powf — about 3×
  * cheaper per call.  env_shape was the hottest powf in the plugin (called
  * up to NUM_VOICES × frames per block). */
+#define SHAPE_AC v->ac
+#define SHAPE_RC v->rc
 static inline float env_shape(float env, float ac, float rc, env_stage_t s) {
     if (env <= 0.0f) return 0.0f;                  /* fast_log2 needs > 0 */
     float shape = (s == ENV_RELEASE) ? rc : ac;
@@ -844,7 +852,7 @@ static void load_bank_slot(mello_t *m, bank_slot_t *slot, int idx) {
     int n = mello_bank_scan(path, &fresh, m->p_seq_base);
 
     pthread_mutex_lock(&m->bank_lock);
-    for (int i = 0; i < NUM_VOICES; i++) slot->voices[i].active = 0;
+    for (int i = 0; i < VOICE_SLOTS; i++) slot->voices[i].active = 0;
     mello_bank_free(&slot->bank);
     slot->bank = fresh;
     slot->loaded_idx = (n > 0) ? idx : -1;
@@ -960,7 +968,7 @@ static void check_and_swap_pending(mello_t *m, bank_slot_t *slot) {
      * setting active=0 here is inaudible.  (Lock order is always loader_mtx
      * then bank_lock; nothing takes them the other way round.) */
     pthread_mutex_lock(&m->bank_lock);
-    for (int i = 0; i < NUM_VOICES; i++) slot->voices[i].active = 0;
+    for (int i = 0; i < VOICE_SLOTS; i++) slot->voices[i].active = 0;
     slot->retired_bank = slot->bank;      /* handed to the worker, not freed here */
     slot->bank = fresh;
     slot->loaded_idx = (fresh.count > 0) ? nidx : -1;
@@ -985,6 +993,8 @@ static voice_t *alloc_voice(bank_slot_t *slot, uint32_t now) {
         if (slot->voices[i].age < oldest) { oldest = slot->voices[i].age; best = i; }
     }
     (void)now;
+    voice_t *t = &slot->voices[NUM_VOICES + (slot->tail_next++ & 1)];
+    *t = slot->voices[best]; t->midi_note = -1; t->kill = 1.0f;
     return &slot->voices[best];
 }
 
@@ -1078,7 +1088,7 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
     /* (Stored in voice-native samples since base_rate already accounts for SR;
      * approximate is fine for a soft ceiling.) */
 
-    for (int vi = 0; vi < NUM_VOICES; vi++) {
+    for (int vi = 0; vi < VOICE_SLOTS; vi++) {
         voice_t *v = &slot->voices[vi];
         if (!v->active) continue;
         const mello_wav_t *w = &slot->bank.notes[v->slot];
@@ -1174,6 +1184,14 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
             float e_raw = env_step(v);
             float e_shaped = env_shape(e_raw, v->ac, v->rc, v->stage);
 
+            /* a log release (x^0.3) still sits at 40 % just before the end and then drops off a
+             * cliff: go straight to 0 over the last 5 % of the release instead */
+            if (v->stage == ENV_RELEASE && e_raw < 0.05f * v->rel_top) {
+                float knee = 0.05f * v->rel_top;
+                float line = env_shape(knee, SHAPE_AC, SHAPE_RC, v->stage) * e_raw / knee;
+                if (line < e_shaped) e_shaped = line;
+            }
+
             /* velocity scaling per Mellotron-authentic depth */
             float vel_amp = 1.0f - m->p_env_vel + m->p_env_vel * v->velocity;
 
@@ -1181,6 +1199,11 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
              * auto-level-match gain (set at load time so different sample
              * packs play at consistent loudness and the user can drive
              * the preamp/tape stages without immediate clipping). */
+            if (vi >= NUM_VOICES) {
+                v->kill -= 1.0f / (0.004f * SR);
+                if (v->kill <= 0.0f) { v->active = 0; break; }
+                s *= v->kill;
+            }
             out_mono[i] += s * e_shaped * vel_amp * 0.3f * slot->bank.bank_gain;
 
             v->read_pos += (double)rate;
@@ -1330,7 +1353,8 @@ static void apply_tape_stage(mello_t *m, float *l, float *r, int frames) {
 
     float deg = clampf(m->sm_degrade * w_degrade, 0.0f, 1.5f);
     float sat = clampf(m->sm_tape_sat * w_sat, 0.0f, 1.5f);
-    float input = m->sm_input * 2.0f;
+    float input = m->r_input, input_step = (m->sm_input * 2.0f - m->r_input) / (float)frames;
+    m->r_input = m->sm_input * 2.0f;
 
     /* bias: 0.5 = neutral. Low bias → harsher + earlier sat. High bias →
      * darker + cleaner. */
@@ -1364,6 +1388,7 @@ static void apply_tape_stage(mello_t *m, float *l, float *r, int frames) {
     float age_atten = 1.0f - m->sm_degrade * 0.25f;
 
     for (int i = 0; i < frames; i++) {
+        input += input_step;
         float sl = l[i] * input;
         float sr = r[i] * input;
 
@@ -1731,6 +1756,7 @@ static void fx_leslie(mello_t *m, float *l, float *r, int frames) {
     float wet;
     if (amt < 0.10f) wet = amt * 8.0f;          /* 0 → 0.80 over 0–10 % */
     else             wet = 0.80f;
+    float wet_step = (wet - m->r_lez) / (float)frames; { float t = wet; wet = m->r_lez; m->r_lez = t; }
 
     /* Quadrature-oscillator seeding (block-level): re-seed (c, s) from the
      * canonical phase and pre-compute the per-sample rotation delta.  This
@@ -1805,6 +1831,7 @@ static void fx_leslie(mello_t *m, float *l, float *r, int frames) {
         wL = fast_tanh(wL);
         wR = fast_tanh(wR);
 
+        wet += wet_step;
         l[i] = l[i] * (1.0f - wet) + wL * wet;
         r[i] = r[i] * (1.0f - wet) + wR * wet;
 
@@ -2059,6 +2086,7 @@ static void fx_texture(mello_t *m, float *l, float *r, int frames) {
         wet = 0.85f - t * 0.30f;                /* 0.85 → 0.55           */
     }
 
+    float wet_step = (wet - m->r_tex) / (float)frames; { float t = wet; wet = m->r_tex; m->r_tex = t; }
     if (freeze && !m->tex.frozen)                     /* the frozen ring is read across its write point: fade both sides */
         for (int k = 0; k < 256; k++) {
             float g = 0.5f - 0.5f * cosf((float)M_PI * (float)k / 256.0f);
@@ -2211,6 +2239,7 @@ static void fx_texture(mello_t *m, float *l, float *r, int frames) {
         gr = m->tex.warmth_r;
 
         /* mix into output */
+        wet += wet_step;
         l[i] = l[i] * (1.0f - wet) + gl * wet;
         r[i] = r[i] * (1.0f - wet) + gr * wet;
 
@@ -3824,8 +3853,10 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
         }
     }
 
-    float vol = m->sm_volume;
+    float vol = m->r_vol, vol_step = (m->sm_volume - m->r_vol) / (float)frames;
+    m->r_vol = m->sm_volume;
     for (int i = 0; i < frames; i++) {
+        vol += vol_step;
         float l = l_buf[i] * vol;
         float r = r_buf[i] * vol;
         l = fast_tanh(l * 1.1f) * 0.91f;   /* knee around ±0.9, max ±0.91 */
@@ -3958,6 +3989,7 @@ static void *create_instance(const char *id, const char *cfg) {
     m->a_tape_style = m->p_tape_style; m->a_preamp_model = m->p_preamp_model; m->a_dist_style = m->p_dist_style;
     m->a_dist_position = m->p_dist_position; m->a_fripp_type = m->p_fripp_type; m->a_fx_chain = m->p_fx_chain; m->mode_gain = 1.0f;
 
+    m->r_vol = m->p_volume; m->r_input = m->p_input_level * 2.0f;
     /* smoothed init */
     m->sm_ab_mix = m->p_ab_mix; m->sm_tone = m->p_tone;
     m->sm_crunch = m->p_crunch; m->sm_volume = m->p_volume;
