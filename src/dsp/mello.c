@@ -1105,7 +1105,7 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
             int sustain_loop = (m->p_loop_mode == 1) && !v->reverse &&
                                (w->loop_end > w->loop_start + 100);
             if (v->reverse) {
-                if (ip <= 0) { env_release(v, m); ip = 0; }
+                if (ip <= 0) { env_release(v, m); ip = 0; if (rp < 0.0) rp = 0.0; }   /* past the start: hold sample 0 */
             } else if (!sustain_loop) {
                 if (ip >= max_frame) { env_release(v, m); ip = max_frame; }
             } else {
