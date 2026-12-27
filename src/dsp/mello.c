@@ -1580,6 +1580,7 @@ static void fx_vibrato(mello_t *m, float *l, float *r, int frames) {
             float rp_f = (float)m->vib.wp - (dly); \
             while (rp_f < 0) rp_f += (float)VIB_DLY_MAX; \
             int rp_i = (int)rp_f; \
+            if (rp_i >= VIB_DLY_MAX) { rp_i -= VIB_DLY_MAX; rp_f -= (float)VIB_DLY_MAX; }   /* -1e-5 + 2048 = 2048 in float */ \
             float fr = rp_f - (float)rp_i; \
             int rp1 = (rp_i + 1) % VIB_DLY_MAX; \
             buf[rp_i] + ((buf)[rp1] - (buf)[rp_i]) * fr; })
