@@ -435,7 +435,7 @@ static const fripp_voicing_t FRIPP_VOICINGS[3] = {
      * fb_cap retained — this is the legendary RE-201 self-osc build-up. */
     {
         .num_taps = 3,
-        .tap_ratios = {0.333f, 0.667f, 1.0f, 0.0f},
+        .tap_ratios = {1.0f / 3.0f, 2.0f / 3.0f, 1.0f, 0.0f},   /* exact, or the heads cancel at full feedback */
         .tap_levels = {0.65f, 0.82f, 1.0f, 0.0f},
         .wow_depth_ms = 0.65f, .flutter_depth_ms = 0.18f, .wow_shape = 0,
         .hf_rolloff_coef = 0.45f, .lf_rolloff_coef = 0.010f,
@@ -2802,6 +2802,13 @@ static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
     for (int t = 0; t < v->num_taps; t++) total_level += v->tap_levels[t];
     float tap_norm = (total_level > 0.0f) ? 1.0f / total_level : 1.0f;
 
+    /* Loop gain at the frequency where the HPF + LPF pass the most, so fb_cap means what it says */
+    float w0  = sqrtf(v->lf_rolloff_coef * eff_hf), cw = cosf(w0);
+    float ql  = 1.0f - eff_hf, qh = 1.0f - v->lf_rolloff_coef;
+    float g2  = (eff_hf * eff_hf) / (1.0f - 2.0f * ql * cw + ql * ql) * (qh * qh * 2.0f * (1.0f - cw)) / (1.0f - 2.0f * qh * cw + qh * qh);
+    float ta  = fast_tanh(v->sat_asymmetry);
+    const float loop_comp = 1.0f / (sqrtf(g2) * (1.0f - ta * ta));
+
     /* Equal-power dry/wet — lift out of inner loop (mix is per-block smoothed) */
     float mix   = clampf(m->sm_fripp_mix, 0.0f, 1.0f);
     float ang   = mix * (float)M_PI * 0.5f;
@@ -2853,7 +2860,7 @@ static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
 
         /* Feedback cap: voicing's fb_cap is just above unity for the loop
          * to hold (tanh inside the loop is what bounds the runaway).        */
-        float fb_eff = d->fb_smooth * v->fb_cap;
+        float fb_eff = d->fb_smooth * v->fb_cap * loop_comp;
 
         /* Cross-feedback (ping-pong stereo movement) */
         d->buf_l[d->write_idx] = in_l + sat_r * fb_eff;
