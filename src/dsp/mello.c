@@ -3017,14 +3017,17 @@ static void set_param(void *inst, const char *key, const char *val) {
         /* simple whitespace-separated key=value parser */
         char buf[4096]; strncpy(buf, val, sizeof(buf) - 1); buf[sizeof(buf) - 1] = '\0';
         char *tok = strtok(buf, " \t\n");
+        int preset = -1;                 /* the env_* values that follow would mark it Custom */
         while (tok) {
             char *eq = strchr(tok, '=');
             if (eq) {
                 *eq = '\0';
+                if (!strcmp(tok, "env_preset")) preset = enum_index(ENV_PRESETS, ENV_PRESET_COUNT, eq + 1);
                 set_param(inst, tok, eq + 1);
             }
             tok = strtok(NULL, " \t\n");
         }
+        if (preset >= 0) m->p_env_preset = preset;
         return;
     }
 
