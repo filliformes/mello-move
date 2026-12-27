@@ -170,6 +170,7 @@ typedef struct {
     voice_t      voices[NUM_VOICES];
     int          loaded_idx;       /* index into instruments list, -1 if unloaded */
     int          requested_idx;    /* latest async-load target ( -1 = idle ) */
+    int          target_idx;       /* the bank asked for last, loaded or still on its way */
     /* ---- async bank loader (per slot) ----
      * set_param posts a request via requested_idx, the worker loads the bank
      * into pending_bank off the audio/event threads, and the audio thread
@@ -840,6 +841,7 @@ static void load_bank_slot(mello_t *m, bank_slot_t *slot, int idx) {
     mello_bank_free(&slot->bank);
     slot->bank = fresh;
     slot->loaded_idx = (n > 0) ? idx : -1;
+    slot->target_idx = idx;
     pthread_mutex_unlock(&m->bank_lock);
 }
 
@@ -904,7 +906,10 @@ static void *bank_loader_thread(void *arg) {
  * — the file I/O happens on the worker thread. */
 static void request_bank_load_async(mello_t *m, bank_slot_t *slot, int idx) {
     if (idx < 0 || idx >= m->blist.count) return;
-    if (idx == slot->loaded_idx) return;
+    /* Already loaded AND nothing else on its way. Testing loaded_idx alone let a
+     * queued load of another bank finish afterwards and replace this one. */
+    if (idx == slot->loaded_idx && idx == slot->target_idx) return;
+    slot->target_idx = idx;
 
     /* Pre-emptive fast release on whatever is sounding — by the time the
      * worker finishes (~500 ms), voices have long since faded silent. */
