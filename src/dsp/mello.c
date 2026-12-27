@@ -541,7 +541,7 @@ typedef struct {
     chiff_voice_t chiff_pool[CHIFF_POOL];
 
     /* mechanical noise LFO + slow instability wander */
-    float mech_phase;
+    float mech_phase, mech_phase2;
     float instab_state, instab_target;
     uint32_t instab_rng_step;
     uint32_t note_age;         /* per-instance voice-steal age (was a shared static in on_midi) */
@@ -3607,8 +3607,10 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
         for (int i = 0; i < frames; i++) {
             m->mech_phase += 80.0f * SR_INV;
             if (m->mech_phase > 1.0f) m->mech_phase -= 1.0f;
+            m->mech_phase2 += 136.0f * SR_INV;
+            if (m->mech_phase2 > 1.0f) m->mech_phase2 -= 1.0f;
             float rumble = sinf(m->mech_phase * TWO_PI) * 0.4f
-                         + sinf(m->mech_phase * TWO_PI * 1.7f) * 0.2f;
+                         + sinf(m->mech_phase2 * TWO_PI) * 0.2f;
             rumble *= (0.7f + 0.3f * randf_pm(&m->fx.rng));
             /* click */
             float click = 0.0f;
