@@ -464,6 +464,7 @@ typedef struct {
     /* Per-sample-smoothed shadows so knob moves don't jump tap positions */
     float time_smooth;           /* fractional samples — base delay time     */
     float fb_smooth;             /* feedback amount (0..1, pre-fb_cap)       */
+    float mod_now;               /* wow + flutter offset, samples            */
 } fripp_state_t;
 
 /* ---------- Distortion (FX 2 page, 7 styles) ----------
@@ -2789,7 +2790,9 @@ static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
 
     float wow_samps     = (eff_wow  * 0.001f * SR) * wow_lfo;
     float flutter_samps = (eff_flut * 0.001f * SR) * flutter_lfo;
-    float mod = wow_samps + flutter_samps;
+    float mod = d->mod_now;                              /* line from the last block's offset to this one */
+    const float mod_step = (wow_samps + flutter_samps - d->mod_now) / (float)frames;
+    d->mod_now = wow_samps + flutter_samps;
 
     /* Target time + feedback, smoothed per-sample below for capstan inertia.
      * Matches existing fx_delay's sm_c constant (~60 ms time-constant @ 48k). */
@@ -2822,6 +2825,7 @@ static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
 
         float in_l = l[i], in_r = r[i];
         float base_delay = d->time_smooth;
+        mod += mod_step;
 
         /* Sum read taps with combined wow+flutter mod */
         float echo_l = 0.0f, echo_r = 0.0f;
