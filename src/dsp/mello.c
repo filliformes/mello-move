@@ -2294,6 +2294,7 @@ static void fx_reverb(mello_t *m, float *l, float *r, int frames) {
      * so when the knob is turned on the reverb sounds like it was always
      * there — no click from suddenly engaging a stale buffer. */
     float amt = m->sm_reverb;
+    if (amt < 0.005f && m->rev.off_counter >= (int)(SR * 0.10f)) return;   /* off and already empty: nothing to add */
 
     /* Tap delays span 108–600 ms. Decay capped under unity so the tail can't
      * compound; wet level tamed and buffer-write soft-clipped so even long
