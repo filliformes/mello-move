@@ -2714,7 +2714,7 @@ static inline int fripp_samples_from_norm(float time_norm) {
     float t = 0.010f * powf(800.0f, shaped);
     int n = (int)(t * SR);
     if (n < 16) n = 16;
-    if (n >= FRIPP_BUF_SIZE / 2) n = FRIPP_BUF_SIZE / 2;
+    if (n > FRIPP_BUF_SIZE - 1024) n = FRIPP_BUF_SIZE - 1024;   /* each channel has its own full buffer; 1024 = room for wow */
     return n;
 }
 
