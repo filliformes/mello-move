@@ -159,6 +159,7 @@ typedef struct {
     float        sustain;
     float        rel_rate;
     uint32_t     age;              /* for voice stealing */
+    float        ac, rc;           /* curves of this note */
 } voice_t;
 
 /* ============================================================================
@@ -729,7 +730,12 @@ static inline float fast_pow(float b, float e) {
 /* ============================================================================
  * Envelope (per-voice ADSR with shaped curves)
  * ============================================================================ */
+/* curve knob -> exponent: 0.3 (log) .. 1 (linear) .. 3 (exp) */
+static inline float curve_exp(float shape) {
+    return (shape < 0.5f) ? lerpf(0.3f, 1.0f, shape * 2.0f) : lerpf(1.0f, 3.0f, (shape - 0.5f) * 2.0f);
+}
 static void env_start(voice_t *v, const mello_t *m) {
+    v->ac = m->p_env_ac; v->rc = m->p_env_rc;
     v->stage = ENV_ATTACK;
     v->env = 0.0f;
     float a_s = m->p_env_a; if (a_s < 0.0005f) a_s = 0.0005f;
@@ -742,6 +748,12 @@ static void env_start(voice_t *v, const mello_t *m) {
 }
 static void env_release(voice_t *v, const mello_t *m) {
     if (v->stage == ENV_IDLE) return;
+    if (v->stage != ENV_RELEASE) {
+        /* env means env^e(ac) before and env^e(rc) after: move it to the point of the
+         * release curve that has the same level, or the note jumps (Pluck +10 dB). */
+        v->rc = m->p_env_rc;
+        if (v->env > 0.0f && v->ac != v->rc) v->env = fast_pow(v->env, curve_exp(v->ac) / curve_exp(v->rc));
+    }
     v->stage = ENV_RELEASE;
     float r_s = m->p_env_r; if (r_s < 0.0005f) r_s = 0.0005f;
     /* Mr-Sample style release scaling: `rel_rate` is the env DECREMENT
@@ -808,6 +820,7 @@ static void load_bank_slot(mello_t *m, bank_slot_t *slot, int idx) {
     pthread_mutex_lock(&m->bank_lock);
     for (int i = 0; i < NUM_VOICES; i++) {
         if (slot->voices[i].active && slot->voices[i].stage != ENV_IDLE) {
+            if (slot->voices[i].stage != ENV_RELEASE) slot->voices[i].rc = slot->voices[i].ac;
             slot->voices[i].stage    = ENV_RELEASE;
             slot->voices[i].rel_rate = 1.0f / (0.020f * SR);
         }
@@ -898,6 +911,7 @@ static void request_bank_load_async(mello_t *m, bank_slot_t *slot, int idx) {
     pthread_mutex_lock(&m->bank_lock);
     for (int i = 0; i < NUM_VOICES; i++) {
         if (slot->voices[i].active && slot->voices[i].stage != ENV_IDLE) {
+            if (slot->voices[i].stage != ENV_RELEASE) slot->voices[i].rc = slot->voices[i].ac;
             slot->voices[i].stage    = ENV_RELEASE;
             slot->voices[i].rel_rate = 1.0f / (0.020f * SR);
         }
@@ -1141,7 +1155,7 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
 
             /* envelope (with shape curve) */
             float e_raw = env_step(v);
-            float e_shaped = env_shape(e_raw, m->p_env_ac, m->p_env_rc, v->stage);
+            float e_shaped = env_shape(e_raw, v->ac, v->rc, v->stage);
 
             /* velocity scaling per Mellotron-authentic depth */
             float vel_amp = 1.0f - m->p_env_vel + m->p_env_vel * v->velocity;
