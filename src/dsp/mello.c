@@ -2322,7 +2322,7 @@ static void fx_reverb(mello_t *m, float *l, float *r, int frames) {
      * range musicians actually want, and big enough that no single comb
      * mode can dominate the spectrum long enough to ring. */
     static const float TAP_LFO_HZ[6] = { 0.71f, 1.03f, 1.37f, 1.79f, 2.11f, 2.53f };
-    int   mod_depth = (int)(15.0f + amt * 25.0f);   /* ±15..±40 samples */
+    float mod_depth = 15.0f + amt * 25.0f;          /* ±15..±40 samples */
     float lfo_inc[6];
     for (int t = 0; t < 6; t++) lfo_inc[t] = TAP_LFO_HZ[t] * SR_INV;
 
@@ -2364,11 +2364,15 @@ static void fx_reverb(mello_t *m, float *l, float *r, int frames) {
          * FDN, but it sounds bigger than the old broken version.) */
         float sum_l = 0.0f, sum_r = 0.0f;
         for (int t = 0; t < 6; t++) {
-            int off = (int)(lfo[t] * (float)mod_depth);
-            int rp_l = (m->rev.wp - DELAYS_L[t] + off + REVERB_DLY_MAX) % REVERB_DLY_MAX;
-            int rp_r = (m->rev.wp - DELAYS_R[t] - off + REVERB_DLY_MAX) % REVERB_DLY_MAX;
-            sum_l += m->rev.buf_l[rp_l];
-            sum_r += m->rev.buf_r[rp_r];
+            float off = lfo[t] * mod_depth;                     /* whole-sample steps of the taps made a rasp */
+            float ol = 64.0f + off, or_ = 64.0f - off;          /* always positive */
+            int   il = (int)ol, ir = (int)or_;
+            float fl = ol - (float)il, fr = or_ - (float)ir;
+            int rp_l = (m->rev.wp - DELAYS_L[t] - 64 + il) & (REVERB_DLY_MAX - 1);
+            int rp_r = (m->rev.wp - DELAYS_R[t] - 64 + ir) & (REVERB_DLY_MAX - 1);
+            float l0 = m->rev.buf_l[rp_l], r0 = m->rev.buf_r[rp_r];
+            sum_l += l0 + fl * (m->rev.buf_l[(rp_l + 1) & (REVERB_DLY_MAX - 1)] - l0);
+            sum_r += r0 + fr * (m->rev.buf_r[(rp_r + 1) & (REVERB_DLY_MAX - 1)] - r0);
         }
         /* Sum scaling 0.33 instead of 1/6 — old version was too quiet
          * because dividing the 6-tap sum by 6 left output at unity tap level
