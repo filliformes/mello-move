@@ -331,6 +331,7 @@ typedef struct {
     /* wow + flutter shared LFOs (per-voice pitch mod) */
     float    wow_phase;
     float    flutter_phase;
+    float    wow_w, flut_w;                /* tape style weights */
     /* tremolo */
     float    trem_phase;
 } fx_state_t;
@@ -1083,12 +1084,12 @@ static void render_bank_slot(mello_t *m, bank_slot_t *slot, float *out_mono,
             /* wow_mod is slow (~0.3 Hz) in cents/16; flutter_mod_arr[i] is fast
              * (~7 Hz + noise) per-sample. Aftertouch adds to flutter depth.
              * Bias affects the tape's HF tracking (subtle pitch drift). */
-            float wow_cents = wow_mod * m->sm_warble * 35.0f;
+            float wow_cents = wow_mod * m->sm_warble * m->fx.wow_w * 35.0f;
             /* Aftertouch → flutter scaling bumped 0.6 → 1.0 (v0.1.31) so
              * pressing harder on the keyboard produces an audibly
              * stronger tape wobble even when the Flutter knob is at 0.
              * Combined depth still clamped to 1.5 below. */
-            float flutter_eff = m->sm_flutter + m->at_flutter * 1.0f;
+            float flutter_eff = m->sm_flutter * m->fx.flut_w + m->at_flutter * 1.0f;
             if (flutter_eff > 1.5f) flutter_eff = 1.5f;
             float flutter_cents = flutter_mod_arr[i] * flutter_eff * 25.0f;
             /* slow random "instability" wander when flutter > 0.7 */
@@ -3541,6 +3542,7 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
     check_and_swap_pending(m, &m->a);
     check_and_swap_pending(m, &m->b);
 
+    { float d, s, h; tape_style_weights(m->p_tape_style, &m->fx.wow_w, &m->fx.flut_w, &d, &s, &h); }
     /* render both bank slots into float mono buffers */
     float buf_a[MAX_BLOCK], buf_b[MAX_BLOCK];
     pthread_mutex_lock(&m->bank_lock);
