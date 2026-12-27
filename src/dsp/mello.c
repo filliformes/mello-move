@@ -2609,7 +2609,7 @@ static void fx_distortion(mello_t *m, float *l, float *r, int frames) {
     float dry_g = cosf(ang);
     float wet_g = sinf(ang);
 
-    const float rms_c = 0.005f;     /* ~150 ms RMS envelope time constant */
+    const float rms_c = 1.0f / (0.150f * SR);     /* 150 ms: slower than any bass period */
 
     for (int i = 0; i < frames; i++) {
         float in_l = l[i], in_r = r[i];
