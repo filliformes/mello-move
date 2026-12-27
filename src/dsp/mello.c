@@ -632,6 +632,10 @@ typedef struct {
     float sm_dist_drive, sm_dist_tone, sm_dist_blend;
     float sm_fripp_age,  sm_fripp_mix;
 
+    /* the modes the DSP runs; they follow the p_ values through a 6 ms dip */
+    int   a_tape_style, a_preamp_model, a_dist_style, a_dist_position, a_fripp_type, a_fx_chain;
+    float mode_gain;
+
     /* ---- FX state ---- */
     delay_state_t   dly;
     vibrato_state_t vib;
@@ -1321,7 +1325,7 @@ static inline void tape_style_weights(int style, float *out_warble_w, float *out
 
 static void apply_tape_stage(mello_t *m, float *l, float *r, int frames) {
     float w_warble, w_flutter, w_degrade, w_sat, hf_roll;
-    tape_style_weights(m->p_tape_style, &w_warble, &w_flutter, &w_degrade, &w_sat, &hf_roll);
+    tape_style_weights(m->a_tape_style, &w_warble, &w_flutter, &w_degrade, &w_sat, &hf_roll);
 
     float deg = clampf(m->sm_degrade * w_degrade, 0.0f, 1.5f);
     float sat = clampf(m->sm_tape_sat * w_sat, 0.0f, 1.5f);
@@ -1343,7 +1347,7 @@ static void apply_tape_stage(mello_t *m, float *l, float *r, int frames) {
      * (Off) the bump is forcibly 0 regardless of sat knob — keeps tape signal
      * shaping fully bypassed. */
     static const float BUMP_BASE_DB[6] = { 0.0f, 0.0f, 3.0f, 4.5f, 2.0f, 5.5f };
-    int sty = m->p_tape_style; if (sty < 0) sty = 0; if (sty > 5) sty = 5;
+    int sty = m->a_tape_style; if (sty < 0) sty = 0; if (sty > 5) sty = 5;
     float bump_db = (sty == 0) ? 0.0f : (BUMP_BASE_DB[sty] + sat * 2.5f);
     int do_bump = bump_db > 0.05f;
     if (do_bump) {
@@ -2585,7 +2589,7 @@ static void fx_distortion(mello_t *m, float *l, float *r, int frames) {
     /* ALWAYS-RUN behaviour: even when blend is near zero we still update
      * the RMS trackers so the moment the user dials in distortion the
      * level-match doesn't take 150ms to converge. */
-    int   style = clampi(m->p_dist_style, 0, DIST_STYLE_COUNT - 1);
+    int   style = clampi(m->a_dist_style, 0, DIST_STYLE_COUNT - 1);
     float drive = clampf(m->sm_dist_drive, 0.0f, 1.0f);
     float tone  = clampf(m->sm_dist_tone,  0.0f, 1.0f);
     float blend = clampf(m->sm_dist_blend, 0.0f, 1.0f);
@@ -2742,7 +2746,7 @@ static inline float fripp_tap_read(const float *buf, float read_pos) {
 
 static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
     fripp_state_t *d = &m->fripp;
-    int voicing_idx = clampi(m->p_fripp_type, 0, FRIPP_TYPE_COUNT - 1);
+    int voicing_idx = clampi(m->a_fripp_type, 0, FRIPP_TYPE_COUNT - 1);
     const fripp_voicing_t *v = &FRIPP_VOICINGS[voicing_idx];
 
     /* In-Loop distortion: when dist_position == 1 ("In-Loop"), add extra
@@ -2752,7 +2756,7 @@ static void fx_frippertronics(mello_t *m, float *l, float *r, int frames) {
      * via the same Distortion knobs.  When NOT In-Loop, in_loop_drive is 0
      * and the extra saturation is a no-op.                                    */
     float in_loop_drive = 0.0f;
-    if (m->p_dist_position == 1) {
+    if (m->a_dist_position == 1) {
         in_loop_drive = clampf(m->sm_dist_drive * m->sm_dist_blend, 0.0f, 1.0f);
     }
 
@@ -3472,7 +3476,7 @@ static void smooth_param(float *sm, float target, float coeff) {
  * calls here.
  * ============================================================================ */
 static void chain_apply_dist_fripp(mello_t *m, float *l, float *r, int frames) {
-    int pos = m->p_dist_position;       /* 0=Pre, 1=In-Loop, 2=Post */
+    int pos = m->a_dist_position;       /* 0=Pre, 1=In-Loop, 2=Post */
     if (pos == 2) {                      /* Post: fripp then dist */
         fx_frippertronics(m, l, r, frames);
         fx_distortion    (m, l, r, frames);
@@ -3613,10 +3617,10 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
     /* Preamp runs whenever a non-Off model is selected (so the model's own
      * baseline character is heard even at Crunch=0). Model 0 = Off = full
      * bypass — skip the loop entirely. */
-    if (m->p_preamp_model > 0) {
+    if (m->a_preamp_model > 0) {
         for (int i = 0; i < frames; i++) {
-            l_buf[i] = preamp_sample(m->p_preamp_model, l_buf[i], m->sm_crunch);
-            r_buf[i] = preamp_sample(m->p_preamp_model, r_buf[i], m->sm_crunch);
+            l_buf[i] = preamp_sample(m->a_preamp_model, l_buf[i], m->sm_crunch);
+            r_buf[i] = preamp_sample(m->a_preamp_model, r_buf[i], m->sm_crunch);
         }
     }
 
@@ -3633,7 +3637,7 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
      * v0.1.5: dist + fripp inserted via chain_apply_dist_fripp() at the
      * point that makes musical sense per chain.  6 v0.1 chains updated to
      * accommodate; 4 new chains built around the FX 2 effects. */
-    switch (m->p_fx_chain) {
+    switch (m->a_fx_chain) {
     case 1: /* Pedalboard — wah opens, then the full mod stack (vibrato,
              *              tremolo, leslie), grain texture, EQ filter,
              *              dist+fripp (the new "pedals at end of chain"),
@@ -3793,6 +3797,18 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
      * output prevents the brittle hard-clip "distortion" that hit the moment
      * signal × volume exceeded 1.0. tanh knee at 0.85 stays linear in the
      * useful range and saturates gracefully above. */
+    int mode_new = m->a_tape_style != m->p_tape_style || m->a_preamp_model != m->p_preamp_model || m->a_dist_style != m->p_dist_style
+                || m->a_dist_position != m->p_dist_position || m->a_fripp_type != m->p_fripp_type || m->a_fx_chain != m->p_fx_chain;
+    if (mode_new || m->mode_gain < 1.0f) {              /* down in this block, up in the next */
+        float g = m->mode_gain, dg = ((mode_new ? 0.0f : 1.0f) - g) / (float)frames;
+        for (int i = 0; i < frames; i++) { g += dg; l_buf[i] *= g; r_buf[i] *= g; }
+        m->mode_gain = mode_new ? 0.0f : 1.0f;
+        if (mode_new) {
+            m->a_tape_style = m->p_tape_style; m->a_preamp_model = m->p_preamp_model; m->a_dist_style = m->p_dist_style;
+            m->a_dist_position = m->p_dist_position; m->a_fripp_type = m->p_fripp_type; m->a_fx_chain = m->p_fx_chain;
+        }
+    }
+
     float vol = m->sm_volume;
     for (int i = 0; i < frames; i++) {
         float l = l_buf[i] * vol;
@@ -3923,6 +3939,9 @@ static void *create_instance(const char *id, const char *cfg) {
     m->sm_fripp_mix  = m->p_fripp_mix;
     /* Force biquad recompute on first render block */
     m->fripp.active_voicing = -1;
+
+    m->a_tape_style = m->p_tape_style; m->a_preamp_model = m->p_preamp_model; m->a_dist_style = m->p_dist_style;
+    m->a_dist_position = m->p_dist_position; m->a_fripp_type = m->p_fripp_type; m->a_fx_chain = m->p_fx_chain; m->mode_gain = 1.0f;
 
     /* smoothed init */
     m->sm_ab_mix = m->p_ab_mix; m->sm_tone = m->p_tone;
