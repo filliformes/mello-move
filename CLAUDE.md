@@ -219,7 +219,7 @@ on-device feedback; treat the source as ground truth, not any single number here
 | Mod wheel | (no param) | `on_midi` CC1 | Adds to Vibrato depth (classic Mellotron wheel) |
 | Panic | (no param) | `on_midi` CC120/123 | All-sound-off / all-notes-off release every voice |
 | Sample Start | `sample_start` (float 0..1) | Main menu | Skips a fraction of the WAV on note-on; combines with reverse |
-| Sustain-loop crossfade | `xfade_pct` (int 0..100) | Main menu | Equal-power loop crossfade, ~5..130 ms |
+| Sustain-loop crossfade | `xfade_pct` (int 0..100) | Main menu | Loop crossfade, ~5..130 ms, gain set by how well the two sides match |
 | Auto-Retune | `auto_retune` (enum) | Main menu | Autocorrelation + parabolic-interp detune correction (±8..35 cents), applied at note-on; default Off |
 | Chiff (key-off retract) | `chiff` (knob) | Tape menu | Brief LP-filtered noise burst (~80 ms) on note release; CHIFF_POOL=8 |
 | Tape Bias | `bias` (float, 0.5 = neutral) | Tape menu | Bipolar sat-onset offset + HF rolloff |
