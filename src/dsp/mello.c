@@ -339,6 +339,9 @@ typedef struct {
     float    wow_w, flut_w;                /* tape style weights */
     /* tremolo */
     float    trem_phase;
+    /* tape dropout: attenuation now, attenuation wanted, samples left */
+    float    drop_att, drop_to;
+    int      drop_n;
 } fx_state_t;
 
 /* ============================================================================
@@ -1405,11 +1408,14 @@ static void apply_tape_stage(mello_t *m, float *l, float *r, int frames) {
         }
         if (deg > 0.001f) {
             uint32_t r1 = xorshift32(&m->fx.rng);
-            float drop_prob = deg * 0.00012f;
+            float drop_prob = deg * 0.00003f;            /* about one a second at full Degrade */
             if (((float)(r1 >> 8) * (1.0f / 16777216.0f)) < drop_prob) {
                 float depth = 0.4f + randf01(&m->fx.rng) * 0.5f;
-                sl *= (1.0f - depth); sr *= (1.0f - depth);
+                if (m->fx.drop_n <= 0) { m->fx.drop_to = depth; m->fx.drop_n = 350 + (int)(randf01(&m->fx.rng) * 970.0f); }
             }
+            if (m->fx.drop_n > 0 && --m->fx.drop_n == 0) m->fx.drop_to = 0.0f;
+            m->fx.drop_att += 0.0113f * (m->fx.drop_to - m->fx.drop_att) + 1e-25f;   /* 2 ms edges */
+            sl *= (1.0f - m->fx.drop_att); sr *= (1.0f - m->fx.drop_att);
         }
         if (deg > 0.5f) {
             uint32_t r2 = xorshift32(&m->fx.rng);
