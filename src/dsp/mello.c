@@ -554,7 +554,7 @@ typedef struct {
     uint32_t note_age;         /* per-instance voice-steal age (was a shared static in on_midi) */
 
     /* aftertouch-driven flutter add-on (channel + last poly AT) */
-    float at_flutter;
+    float at_flutter, at_target;
     /* MIDI pitch bend — set by on_midi from 0xE0 messages, ±2 semitones
      * range.  Smoothed per block via sm_pitch_bend_semi, added to the
      * per-sample rate calc alongside the Pitch knob. */
@@ -3464,10 +3464,10 @@ static void on_midi(void *inst, const uint8_t *msg, int len, int src) {
         pthread_mutex_unlock(&m->bank_lock);
     } else if (status == 0xA0) {
         /* polyphonic aftertouch — map pressure to flutter add-on */
-        m->at_flutter = (float)vel / 127.0f;
+        m->at_target = (float)vel / 127.0f;
     } else if (status == 0xD0) {
         /* channel aftertouch — value sits in note byte (only 2 bytes) */
-        m->at_flutter = (float)note / 127.0f;
+        m->at_target = (float)note / 127.0f;
     } else if (status == 0xE0) {
         /* Pitch Bend — 14-bit LSB then MSB, centered at 0x2000. Mapped
          * to ±2 semitones (standard default range).  Stored as float,
@@ -3575,8 +3575,15 @@ static void render_block(void *inst, int16_t *out_lr, int frames) {
     smooth_param(&m->sm_fripp_mix,  m->p_fripp_mix,  SC);
 
     /* aftertouch flutter naturally decays back toward 0 (pressure release) */
-    m->at_flutter *= 0.97f;
-    if (m->at_flutter < 0.001f) m->at_flutter = 0.0f;
+    if (m->at_target > 0.0f) {                       /* only a held key can be pressed */
+        int held = 0;
+        for (int i = 0; i < NUM_VOICES && !held; i++)
+            held = (m->a.voices[i].active && m->a.voices[i].stage != ENV_RELEASE) ||
+                   (m->b.voices[i].active && m->b.voices[i].stage != ENV_RELEASE);
+        if (!held) m->at_target = 0.0f;
+    }
+    m->at_flutter += (m->at_target > m->at_flutter ? 0.3f : 0.03f) * (m->at_target - m->at_flutter);
+    if (m->at_target == 0.0f && m->at_flutter < 0.001f) m->at_flutter = 0.0f;
 
     /* slow instability random walk (~0.05 Hz update) — bipolar -1..+1 */
     m->instab_rng_step += (uint32_t)frames;
