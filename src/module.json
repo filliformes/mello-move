@@ -1,10 +1,10 @@
 {
   "id": "mello",
   "name": "Mello",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "api_version": 2,
   "description": "Dual-bank tape instrument. Mellotron x Casio SK-1 x Kiviak WoFi. Folder-of-WAVs banks, deep tape/preamp modelling, 8-macro FX rack.",
-  "author": "Vincent Fillion (Filliformes)",
+  "author": "Filliformes",
   "abbrev": "MELLO",
   "license": "MIT",
   "dsp": "dsp.so",

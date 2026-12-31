@@ -9,7 +9,7 @@ lutherie banner **Filliformes**.
 > Physical-model Rotary speaker. Per-style tape saturation. Crybaby-style
 > Auto-Wah. WoFi-inspired granular Texturizer with vintage analog warmth.
 > **7-style distortion + 3-mode Frippertronics tape delay** (Echoplex EP-3 /
-> Binson Echorec / Roland RE-201, all self-osc-capable).
+> Binson Echorec / Roland RE-201).
 > **10 selectable FX-chain orderings.** Sustain loop with Blackbox-style
 > Crossfade %. Auto Retune with MIDI-table-verified pitch correction.
 > Per-bank auto level-match so different sample sets play at consistent
@@ -94,8 +94,8 @@ uses that name — both work, no breakage.
   style
 - **Wow + flutter** LFOs with per-voice pitch modulation
 - **Mechanical noise** — sub-300 Hz transport rumble + occasional click
-- **Degrade** — signal-gated hiss + random dropouts + crackle + age
-  ducking
+- **Degrade** — signal-gated hiss + random dropouts (up to 30 ms) + crackle +
+  age ducking
 - **Chiff** — brief tape-retract noise burst on every note-off
 - **Bias** — bipolar tape-bias offset (low = harsh / more drive,
   high = darker)
@@ -112,7 +112,7 @@ On the **FX 1** page, the eight knobs are:
 | 1 | **Auto-Wah** | Crybaby-style envelope-controlled BPF (450 Hz – 4.6 kHz, Q 6.5 → 2) with two-tier gain comp |
 | 2 | **Vibrato** | 3-voice chorus / vibrato with incremental quadrature LFOs |
 | 3 | **Tremolo** | Sine ↔ trapezoid morph, three-zone curve (0.5 → 2 → 11 → 22 Hz) |
-| 4 | **Rotary** | Physical-model rotary speaker — geometric doppler via variable delay length (LeslieSim + Surge XT derived), 800 Hz crossover, AM via inverse-distance. Two-zone rate curve: 0–25 % realistic Leslie sweep (0.5 → 11 Hz), 25–100 % accelerates into the heterodyne zone (11 → 44 Hz). Asymmetric ramp — 60 ms spool-up, 30 ms spool-down. |
+| 4 | **Rotary** | Physical-model rotary speaker — geometric doppler via variable delay length (LeslieSim + Surge XT derived), 800 Hz crossover, AM via inverse-distance. Two-zone rate curve: 0–25 % realistic Leslie sweep (0.5 → 11 Hz), 25–100 % accelerates into the heterodyne zone (11 → 44 Hz). Fast ramp: about 0.3 s up, 0.6 s down. |
 | 5 | **DJ Filter** | Pop-free 3-stage biquad LP/HP cascade (Essaim port) with per-sample-smoothed cutoff. LP 200 Hz – 18 kHz, HP 80 Hz – 4 kHz |
 | 6 | **Texturizer** | One-knob WoFi-inspired ribbon: granular cloud → SVF shimmer → 1-tap echo → auto-freeze at the very top of the knob. Vintage warmth LP rolls off above 4 kHz for analog-tape feel |
 | 7 | **Delay** | BBD-style gain-staged tape echo with soft-clipped buffer write |
@@ -132,7 +132,7 @@ distortion and a vintage-voiced regenerative tape delay:
 | 3 | **Dist Tone** | Dark ↔ bright tilt (post-shaper LP/HP) |
 | 4 | **Dist Blend** | Dry ↔ wet, equal-power crossfade |
 | 5 | **Fripp Time** | 10 ms – 8 sec — quarter-root curve, 1 sec by 25 % knob |
-| 6 | **Fripp Feedback** | 0 → self-oscillation (every voicing can hold a loop) |
+| 6 | **Fripp Feedback** | 0 → endless loop. Tape and Magnetic hold it; Space fades slowly |
 | 7 | **Fripp Age** | Compounds HF rolloff + sat drive + wow depth on one knob |
 | 8 | **Fripp Mix** | Dry ↔ wet, equal-power crossfade |
 
@@ -150,7 +150,8 @@ via running-RMS so Drive never raises perceived loudness:
 | **RAT** | Airwindows iterated polynomial cascade — ProCo RAT / SansAmp DI (MIT) |
 
 **3 Frippertronics voicings** (menu: *Delay Type*) — ported from KrautDrums
-with feedback caps raised so all three can self-oscillate:
+with feedback caps raised for long loops (Tape and Magnetic hold at 100 %,
+Space fades over about half a minute):
 
 | Voicing | Source | Character |
 |---|---|---|
@@ -243,27 +244,30 @@ previous version.
 ### Main
 **Knobs:** `bank_a · bank_b · ab_mix · pitch (±24 st) · tone · env_preset · crunch · volume`
 
-**Menu params:** Samples Folder · Reverse · Half Speed · Sample Start ·
-Crossfade % · Loop Mode · Map Mode · Auto Retune · Seq Base
+### Envelope
+**Knobs:** `env_a · env_d · env_s · env_r · env_ac · env_rc · env_vel · env_preset`
 
 ### FX 1
 **Knobs:** `autowah · vibrato · tremolo · rotary · dj_filter · texture · delay · reverb`
 
-**Menu param:** FX Chain (Classic / Pedalboard / Wet Swirl / Ambient Wash /
-Dub / Reverse / Frippertronics / Wall of Orchestra / Loop Chaos / Dirty Cabinet)
-
 ### FX 2
 **Knobs:** `dist_drive · dist_style · dist_tone · dist_blend · fripp_time · fripp_fb · fripp_age · fripp_mix`
 
-**Menu params:** Dist Position (Pre / In-Loop / Post) · Delay Type (Tape / Magnetic / Space)
+### FX Settings
+FX Chain (Classic / Pedalboard / Wet Swirl / Ambient Wash / Dub / Reverse /
+Frippertronics / Wall of Orchestra / Loop Chaos / Dirty Cabinet) ·
+Dist Position (Pre / In-Loop / Post) · Delay Type (Tape / Magnetic / Space)
 
-### Envelope
-**Knobs:** `env_preset · env_a · env_d · env_s · env_r · env_ac · env_rc · env_vel`
-
-### Tape & Preamp
+### Tape
 **Knobs:** `tape_style · warble · flutter · degrade · tape_sat · preamp_model · input_level · limiter`
 
-**Menu params:** Tape Len · Chiff · Bias · Mech Noise
+**Second page:** Tape Len · Chiff · Bias · Mech Noise
+
+### Sample
+Sample Start · Reverse · Half Speed · Loop Mode · Crossfade %
+
+### Setup
+Samples Folder · Map Mode · Auto Retune · Seq Base
 
 ---
 
@@ -326,7 +330,7 @@ scripts/              — build, install, install_banks, Dockerfile
 
 - **Pure C**, single-file DSP core, no STL, no malloc inside
   `render_block`
-- **48 kHz, up to 16 voices per bank × 2 banks** = 32 voices polyphony
+- **44.1 kHz, up to 16 voices per bank × 2 banks** = 32 voices polyphony
 - **CPU budget**: ~6 % of one ARM Cortex-A72 core typical, ~12 % worst
   case (full poly + all FX engaged). v0.1.24 introduced incremental
   quadrature LFOs (replacing ~11 sinf/cosf calls per sample with rotation-
@@ -369,17 +373,24 @@ each source's licensing terms first.
 
 ## Status
 
-**v0.1.5** — adds the FX 2 page (7-style multi-distortion + 3-mode
+**v0.1.9** — a repair release: 25 faults found by measuring the built module,
+and less CPU when Reverb is off. A set saved with MK2 Flute now comes back
+with MK2 Flute. Envelopes no longer jump when a note is released, held notes
+no longer dip or swell at the loop, and Reverse no longer ends in a blast.
+The knob pages are reordered for live use. See the
+[release notes](https://github.com/filliformes/mello-move/releases/tag/v0.1.9).
+
+**Earlier**:
+- **v0.1.8** — correct sample rate (44.1 kHz), FX 2 settings saved with the set
+- **v0.1.5** — adds the FX 2 page (7-style multi-distortion + 3-mode
 Frippertronics tape delay) and expands the FX-chain selector from 6 to
 10 modes with 4 new chains built around the new effects. Distortion
 shapers include Airwindows Spiral2 and Drive ports (MIT) plus 5 in-house
 designs (Tube / Fuzz / Crimson / Wavefold / Bitcrush). Frippertronics
 voicings are KrautDrums ports (Echoplex EP-3 / Binson Echorec / Roland
-RE-201) with feedback caps raised so every voicing can self-oscillate.
+RE-201) with raised feedback caps.
 8-second stereo loop buffer. Age knob compounds HF rolloff + saturation
 drive + wow depth on a single control.
-
-**Earlier**:
 - **v0.1.2** — MellowTrawn library renamed `LL` → `MT`, full 129-bank
   archive default; `LL` still recognised for legacy setups
 - **v0.1.1** — `raw_midi` manifest hotfix (pitch bend / CC1 / AT silently

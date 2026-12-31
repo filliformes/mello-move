@@ -58,9 +58,9 @@ name (v0.1.6 fix — the `trailing_seq` sequential parser then wins correctly).
 
 ## Pipeline state
 - Stages 1–8 ✅ (design → fetch → scaffold → code → DSP review → build → on-Move user
-  tests → UI review). Shipped iteratively v0.1.0 → **v0.1.8**; all FX hand-tuned to
+  tests → UI review). Shipped iteratively v0.1.0 → **v0.1.9**; all FX hand-tuned to
   on-device user feedback.
-- **Stage 9 RELEASE ✅ — latest v0.1.8** (2026-10-22). Pushing a `vX.Y.Z` tag triggers
+- **Stage 9 RELEASE ✅ — latest v0.1.9** (2026-12-30). Pushing a `vX.Y.Z` tag triggers
   `.github/workflows/release.yml`, which verifies tag == `module.json` version, builds the
   ARM64 module, **auto-bumps `release.json`**, and publishes the GitHub release
   (`dsp.so` + `mello-module.tar.gz` + `module.json`).
@@ -69,16 +69,18 @@ name (v0.1.6 fix — the `trailing_seq` sequential parser then wins correctly).
   `mech`/`sample_start` now persist via `get_param("state")`; `chain_params` builder
   snprintf hardened against overflow; reverb all-pass denormal guards; per-instance
   voice-age counter (was a shared `static`).
-- **Unreleased (post-v0.1.8), from a second `dsp-review` pass verified on an aarch64
-  harness:** `fast_exp2` replaced (pitch was off by up to 70 cents); reverb gets an
+- **v0.1.9, from a second `dsp-review` pass verified on an aarch64 harness:** `fast_exp2` replaced (pitch was off by up to 70 cents); reverb gets an
   in-loop ~20 Hz DC blocker (the loop's DC gain is > 1 above ~16 % Reverb and latched a
   +0.58 offset, even from silence); the outgoing bank is freed by the worker instead of on
   the audio thread; Auto-Retune verifies on an independent window at fractional-period
   resolution. Still open from that review: bank_a/bank_b declare 180 options on the
   author's Move against the host's 128-option enum cap.
+- **v0.1.9 also carries the December 2026 audit: 25 faults repaired** (one commit per fault, `git log`,
+  "Audit item M…"), each measured before and after. Known leftover: Fripp Space still fades at 100 %
+  feedback (-56 dB in 35 s), because its wow moves the three heads apart.
 - Next: **Stage 10 — Schwung catalog PR** (submit to Charles Vestal's manager repo),
   download URL =
-  `https://github.com/filliformes/mello-move/releases/download/v0.1.8/mello-module.tar.gz`.
+  `https://github.com/filliformes/mello-move/releases/download/v0.1.9/mello-module.tar.gz`.
 
 ## Critical constraints (sound generator)
 - **Sample rate is `44100`** (`#define SR 44100.0f` — Move native; every sibling module
@@ -155,7 +157,7 @@ name (v0.1.6 fix — the `trailing_seq` sequential parser then wins correctly).
 Release: bump `src/module.json` `version`, commit, then push a matching annotated tag
 (`git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`). The Release workflow verifies the
 tag equals `module.json` (CI fails otherwise), builds, **auto-bumps `release.json`**
-(don't hand-edit it), and publishes the GitHub release. Latest: **v0.1.8**.
+(don't hand-edit it), and publishes the GitHub release. Latest: **v0.1.9**.
 
 ## v0.1 design principle (locked)
 
